@@ -44,6 +44,15 @@ describe('sql/setup.sql and sql/cleanup.sql', () => {
   });
 });
 
+describe('one decision per finding', () => {
+  it('counts the first recorded decision and writes with a conditional MERGE', () => {
+    expect(SETUP).toMatch(/PARTITION BY d\.proposal_id ORDER BY d\.decided_at, d\.decision_id\) AS rn/);
+    const live = readFileSync('lib/live-data.ts', 'utf8');
+    expect(live).toMatch(/MERGE INTO \$\{DB\}\.AUDIT\.REMEDIATION_DECISIONS[\s\S]*WHEN NOT MATCHED THEN INSERT/);
+    expect(live).not.toMatch(/INSERT INTO \$\{DB\}\.AUDIT\.REMEDIATION_DECISIONS/);
+  });
+});
+
 describe('lib/live-data.ts', () => {
   it('parses agent text, generated SQL, the result table, and visible tools', () => {
     const parsed = parseAgentResponse({ content: [
@@ -67,6 +76,11 @@ describe('lib/live-data.ts', () => {
 
 describe('/api/data route', () => {
   const call = (body: unknown, headers: Record<string, string> = {}) => POST(new Request('http://localhost/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }));
+
+  it('returns 400, not 500, for a body that is not JSON', async () => {
+    const response = await POST(new Request('http://localhost/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{not json' }));
+    expect(response.status).toBe(400);
+  });
 
   it('rejects unknown operations and invalid arguments', async () => {
     expect((await call({ op: 'drop', args: [] })).status).toBe(400);

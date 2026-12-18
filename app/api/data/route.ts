@@ -27,8 +27,10 @@ function invalid(op: string, args: unknown[]): string | null {
 }
 
 export async function POST(request: Request) {
-  const { op, args } = await request.json();
-  if (!OPS.has(op) || !Array.isArray(args)) return NextResponse.json({ error: 'Unknown operation' }, { status: 400 });
+  let body: { op?: unknown; args?: unknown };
+  try { body = await request.json(); } catch { return NextResponse.json({ error: 'Request body must be JSON' }, { status: 400 }); }
+  const { op, args } = body ?? {};
+  if (typeof op !== 'string' || !OPS.has(op as keyof IdentityData) || !Array.isArray(args)) return NextResponse.json({ error: 'Unknown operation' }, { status: 400 });
   const problem = invalid(op, args);
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 

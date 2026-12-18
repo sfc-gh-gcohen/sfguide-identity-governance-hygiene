@@ -8,6 +8,7 @@ import type { AccessAssignment, AgentAnswer, DecisionRecord, IdentityDetail, Ide
 const DB = 'IDENTITY_GOVERNANCE_HYGIENE_DB';
 const AGENT = process.env.SNOWFLAKE_AGENT_NAME ?? `${DB}.CORE.IDENTITY_GOVERNANCE_AGENT`;
 const MAX_TABLE_ROWS = 200;
+const ALREADY_DECIDED = 'This proposal has already been decided. Refresh the queue before retrying.';
 type R = Record<string, unknown>;
 
 const day = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : v == null ? null : String(v).slice(0, 10));
@@ -140,12 +141,20 @@ export const liveData: IdentityData = {
   async decide(request) {
     const current = (await queue()).find((row) => row.proposal_id === request.proposal_id);
     if (!current) throw new Error('Proposal not found.');
-    if (current.status !== request.expected_status) throw new Error('This proposal has already been decided. Refresh the queue before retrying.');
+    if (current.status !== request.expected_status) throw new Error(ALREADY_DECIDED);
     if (request.decision === 'EDIT' && (!request.final_value || request.final_value === current.current_value)) throw new Error('An edit must provide a changed final value.');
     const decisionId = `LIVE-${crypto.randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`;
     const finalValue = request.final_value || (request.decision === 'ACCEPT' ? current.proposed_value : null);
-    await sql(`INSERT INTO ${DB}.AUDIT.REMEDIATION_DECISIONS (decision_id, proposal_id, decision, final_value, comment, decided_by, decided_at, request_id)
-      SELECT ?, ?, ?, ?, ?, CURRENT_USER(), CURRENT_TIMESTAMP(), ?`, [decisionId, request.proposal_id, request.decision, finalValue, request.comment ?? null, request.request_id]);
+    // Insert only if the finding has no decision yet, so a stale screen can't overwrite another reviewer's decision.
+    const [merged] = await sql<Record<string, unknown>>(`MERGE INTO ${DB}.AUDIT.REMEDIATION_DECISIONS t
+      USING (SELECT ? AS proposal_id) s ON t.proposal_id = s.proposal_id
+      WHEN NOT MATCHED THEN INSERT (decision_id, proposal_id, decision, final_value, comment, decided_by, decided_at, request_id)
+        VALUES (?, s.proposal_id, ?, ?, ?, CURRENT_USER(), CURRENT_TIMESTAMP(), ?)`,
+      [request.proposal_id, decisionId, request.decision, finalValue, request.comment ?? null, request.request_id]);
+    if (!Number(Object.values(merged ?? {})[0] ?? 0)) throw new Error(ALREADY_DECIDED);
+    // Two MERGEs can still race; the first recorded decision counts (REMEDIATION_QUEUE), so a later one is reported as a conflict.
+    const [first] = await sql<{ DECISION_ID: string }>(`SELECT decision_id FROM ${DB}.AUDIT.REMEDIATION_DECISIONS WHERE proposal_id = ? ORDER BY decided_at, decision_id LIMIT 1`, [request.proposal_id]);
+    if (first?.DECISION_ID !== decisionId) throw new Error(ALREADY_DECIDED);
     const [record] = await sql(`SELECT decision_id, proposal_id, decision, final_value, comment, decided_by, decided_at FROM ${DB}.AUDIT.REMEDIATION_DECISIONS WHERE decision_id = ?`, [decisionId]);
     const updated = (await queue()).find((row) => row.proposal_id === request.proposal_id)!;
     return { mode: 'live', decision: { decision_id: decisionId, proposal_id: request.proposal_id, decision: request.decision, final_value: finalValue, comment: request.comment ?? null, decided_by: String(record.DECIDED_BY), decided_at: stamp(record.DECIDED_AT)! }, item: updated };

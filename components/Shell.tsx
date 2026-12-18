@@ -31,7 +31,7 @@ function ThemeToggle() {
   const [dark, setDark] = useState(true);
   useEffect(() => {
     const saved = localStorage.getItem('igh-theme');
-    const isDark = saved ? saved === 'dark' : true;
+    const isDark = saved ? saved === 'dark' : !window.matchMedia('(prefers-color-scheme: light)').matches;
     setDark(isDark);
     document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
   }, []);

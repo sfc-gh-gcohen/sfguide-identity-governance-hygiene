@@ -33,6 +33,14 @@ describe('mock-data', () => {
     await expect(data.identity('ID-9999')).rejects.toThrow('Identity not found.');
   });
 
+  it('keeps the first decision when a second arrives for the same finding', async () => {
+    const data = fresh();
+    const [first] = await data.queue();
+    await data.decide({ proposal_id: first.proposal_id, decision: 'REJECT', request_id: 'request-0101', expected_status: 'OPEN' });
+    await expect(data.decide({ proposal_id: first.proposal_id, decision: 'ACCEPT', request_id: 'request-0102', expected_status: 'OPEN' })).rejects.toThrow('already been decided');
+    expect((await data.queue()).find((row) => row.proposal_id === first.proposal_id)?.status).toBe('REJECTED');
+  });
+
   it('records decisions, rejects repeats, and treats an edit as accepted', async () => {
     const data = fresh();
     const [first, second] = await data.queue();

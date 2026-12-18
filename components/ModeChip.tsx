@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { HOSTED_EXAMPLE } from '@/lib/hosted';
 import { type Mode, setPreferredMode } from '@/lib/mode';
 import { useMode } from '@/lib/use-mode';
+import { Overlay } from './Overlay';
 
 const REPO = 'https://github.com/sfc-gh-gcohen/sfguide-identity-governance-hygiene';
 
@@ -47,8 +48,7 @@ export function ModeSwitch() {
 
 function LiveSetupDialog({ onClose }: { onClose: () => void }) {
   return (
-    <div className="drawer-layer setup-layer" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="setup-dialog" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+    <Overlay layerClass="drawer-layer setup-layer" panelClass="setup-dialog" labelledBy="setup-title" onClose={onClose}>
         <div className="drawer-header">
           <div>
             <span className="eyebrow">LIVE MODE</span>
@@ -63,7 +63,6 @@ function LiveSetupDialog({ onClose }: { onClose: () => void }) {
           {STEPS.map((step, index) => <li key={step.title}><span className="setup-index">{index + 1}</span><div><strong>{step.title}</strong>{step.code && <pre>{step.code}</pre>}{step.note && <p>{step.note}</p>}</div></li>)}
         </ol>
         <div className="setup-foot">Full guide: <a href={`${REPO}#live-mode-deploy-to-your-account`} target="_blank" rel="noreferrer">Live mode: deploy to your account</a> in the README.</div>
-      </section>
-    </div>
+    </Overlay>
   );
 }

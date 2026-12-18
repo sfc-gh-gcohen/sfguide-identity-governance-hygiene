@@ -6,6 +6,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Bot, Check, Clock3, Database, Loader2, Send, Sparkles, X } from 'lucide-react';
 import { data } from '@/lib/client';
+import { Overlay } from './Overlay';
 import { SAMPLE_DELAY_MS } from '@/lib/sample-timing';
 import questionTemplates from '@/lib/sample/agent-questions.json';
 import type { AgentAnswer, IdentityDetail, Mode } from '@/lib/types';
@@ -52,7 +53,11 @@ export function IdentityAgent({ identity, mode, open, onClose }: { identity: Ide
     // Sample timing comes from the data source itself (lib/sample-timing.ts); the steps pace to its midpoint.
     setPlannedMs(mode === 'sample' ? (SAMPLE_DELAY_MS.ask[0] + SAMPLE_DELAY_MS.ask[1]) / 2 : LIVE_STEP_ESTIMATE_MS * STEPS.length);
     try {
-      const result = await data.ask(text);
+      // The panel is scoped to the person on screen: a free-form Live question that doesn't name them gets that
+      // context, so the agent doesn't have to ask who "this person" is. Suggested questions already name them.
+      const scoped = mode === 'live' && !text.toLowerCase().includes(identity.display_name.toLowerCase())
+        ? `About ${identity.display_name} (${identity.identity_id}): ${text}` : text;
+      const result = await data.ask(scoped);
       if (id === requestId.current) setAnswer(result);
     } catch (reason) {
       if (id === requestId.current) setError((reason as Error).message);
@@ -62,8 +67,7 @@ export function IdentityAgent({ identity, mode, open, onClose }: { identity: Ide
   };
 
   return (
-    <div className="agent-layer" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <aside className="agent-panel" aria-label="Identity Agent">
+    <Overlay layerClass="agent-layer" panelClass="agent-panel" label="Identity Agent" onClose={onClose}>
         <div className="agent-header">
           <div className="agent-title">
             <span className="agent-mark"><Bot size={17} /></span>
@@ -89,8 +93,7 @@ export function IdentityAgent({ identity, mode, open, onClose }: { identity: Ide
           <input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder={mode === 'sample' ? 'Pick a suggested question in Sample mode' : 'Ask about this identity'} aria-label="Ask Identity Agent" disabled={busy} />
           <button type="submit" aria-label="Send question" disabled={busy}><Send size={16} /></button>
         </form>
-      </aside>
-    </div>
+    </Overlay>
   );
 }
 

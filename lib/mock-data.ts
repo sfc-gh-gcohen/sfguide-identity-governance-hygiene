@@ -31,7 +31,7 @@ export function createMockData(delay: (range: readonly [number, number]) => Prom
 
   const items = (): RemediationItem[] => {
     const latest = new Map<string, DecisionRecord>();
-    for (const decision of decisions) latest.set(decision.proposal_id, decision);
+    for (const decision of decisions) if (!latest.has(decision.proposal_id)) latest.set(decision.proposal_id, decision);
     return proposals.map((proposal) => {
       const decision = latest.get(proposal.proposal_id);
       return { ...proposal, status: decision ? STATUS[decision.decision] : 'OPEN', latest_decision: decision?.decision ?? null, final_value: decision?.final_value ?? null, comment: decision?.comment ?? null, decided_by: decision?.decided_by ?? null, decided_at: decision?.decided_at ?? null };

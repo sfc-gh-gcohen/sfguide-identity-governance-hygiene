@@ -1,7 +1,8 @@
 -- =============================================================================
 -- Identity Governance Hygiene: setup
--- Run the whole script in one session (Snowsight worksheet: Run All). It needs ACCOUNTADMIN, or a role
--- that can create a warehouse, database, role, and API integration and grant SNOWFLAKE.CORTEX_USER.
+-- Run the whole script in one session (Snowsight worksheet: Run All) as a user with ACCOUNTADMIN.
+-- ACCOUNTADMIN only does the account-level steps (the runtime role, its Cortex grant, the Git API
+-- integration); the warehouse, database, and everything in them are created and owned by SYSADMIN.
 -- Everything is synthetic. Re-running is safe but RESETS the demo: tables are recreated and recorded
 -- decisions are removed. sql/cleanup.sql removes every object created here.
 -- =============================================================================
@@ -9,22 +10,31 @@ USE ROLE ACCOUNTADMIN;
 SET INSTALLER = CURRENT_USER();
 
 -- -----------------------------------------------------------------------------
--- Part 1. Dedicated warehouse, database, runtime role, and Git access to the public repository
+-- Part 1. Account-level steps (ACCOUNTADMIN): runtime role and Git access to the public repository
 -- -----------------------------------------------------------------------------
-CREATE WAREHOUSE IF NOT EXISTS IDENTITY_GOVERNANCE_HYGIENE_WH
-  WITH WAREHOUSE_SIZE = 'XSMALL' AUTO_SUSPEND = 60 AUTO_RESUME = TRUE INITIALLY_SUSPENDED = TRUE
-  COMMENT = 'Identity Governance Hygiene example (synthetic data)';
-CREATE DATABASE IF NOT EXISTS IDENTITY_GOVERNANCE_HYGIENE_DB COMMENT = 'Identity Governance Hygiene example (synthetic data)';
-CREATE SCHEMA IF NOT EXISTS IDENTITY_GOVERNANCE_HYGIENE_DB.CORE COMMENT = 'Identities, access, sign-in methods, and remediation findings';
-CREATE SCHEMA IF NOT EXISTS IDENTITY_GOVERNANCE_HYGIENE_DB.AUDIT COMMENT = 'Human review decisions written by the app';
 CREATE ROLE IF NOT EXISTS IDENTITY_GOVERNANCE_HYGIENE_RUNTIME COMMENT = 'Least-privilege role the app uses in Live mode';
 GRANT DATABASE ROLE SNOWFLAKE.CORTEX_USER TO ROLE IDENTITY_GOVERNANCE_HYGIENE_RUNTIME;
+-- Live mode runs as the runtime role: give it to the user running setup, and keep it under SYSADMIN.
+GRANT ROLE IDENTITY_GOVERNANCE_HYGIENE_RUNTIME TO USER IDENTIFIER($INSTALLER);
+GRANT ROLE IDENTITY_GOVERNANCE_HYGIENE_RUNTIME TO ROLE SYSADMIN;
 
 CREATE API INTEGRATION IF NOT EXISTS IDENTITY_GOVERNANCE_HYGIENE_GIT_API
   API_PROVIDER = git_https_api
   API_ALLOWED_PREFIXES = ('https://github.com/sfc-gh-gcohen/')
   ENABLED = TRUE
   COMMENT = 'Identity Governance Hygiene example: public repo, no credentials';
+GRANT USAGE ON INTEGRATION IDENTITY_GOVERNANCE_HYGIENE_GIT_API TO ROLE SYSADMIN;
+
+-- -----------------------------------------------------------------------------
+-- Part 1b. Dedicated warehouse and database, owned by SYSADMIN
+-- -----------------------------------------------------------------------------
+USE ROLE SYSADMIN;
+CREATE WAREHOUSE IF NOT EXISTS IDENTITY_GOVERNANCE_HYGIENE_WH
+  WITH WAREHOUSE_SIZE = 'XSMALL' AUTO_SUSPEND = 60 AUTO_RESUME = TRUE INITIALLY_SUSPENDED = TRUE
+  COMMENT = 'Identity Governance Hygiene example (synthetic data)';
+CREATE DATABASE IF NOT EXISTS IDENTITY_GOVERNANCE_HYGIENE_DB COMMENT = 'Identity Governance Hygiene example (synthetic data)';
+CREATE SCHEMA IF NOT EXISTS IDENTITY_GOVERNANCE_HYGIENE_DB.CORE COMMENT = 'Identities, access, sign-in methods, and remediation findings';
+CREATE SCHEMA IF NOT EXISTS IDENTITY_GOVERNANCE_HYGIENE_DB.AUDIT COMMENT = 'Human review decisions written by the app';
 
 USE DATABASE IDENTITY_GOVERNANCE_HYGIENE_DB;
 USE SCHEMA CORE;
@@ -93,8 +103,10 @@ CREATE OR REPLACE TABLE AUDIT.REMEDIATION_DECISIONS (
 -- Part 3. Views the app reads
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE VIEW REMEDIATION_QUEUE AS
+-- One decision per finding: the first one recorded counts. The app writes with a conditional MERGE, and if two
+-- reviewers still race, the later row stays in the audit trail but doesn't change the finding's status.
 WITH latest_decision AS (
-  SELECT d.*, ROW_NUMBER() OVER (PARTITION BY d.proposal_id ORDER BY d.decided_at DESC, d.decision_id DESC) AS rn
+  SELECT d.*, ROW_NUMBER() OVER (PARTITION BY d.proposal_id ORDER BY d.decided_at, d.decision_id) AS rn
   FROM AUDIT.REMEDIATION_DECISIONS d
 )
 SELECT
@@ -226,7 +238,7 @@ CREATE OR REPLACE AGENT IDENTITY_GOVERNANCE_AGENT
   $$;
 
 -- -----------------------------------------------------------------------------
--- Part 5. Least-privilege grants for the runtime role
+-- Part 5. Least-privilege grants for the runtime role (granted by SYSADMIN, the owner)
 -- -----------------------------------------------------------------------------
 GRANT USAGE ON WAREHOUSE IDENTITY_GOVERNANCE_HYGIENE_WH TO ROLE IDENTITY_GOVERNANCE_HYGIENE_RUNTIME;
 GRANT USAGE ON DATABASE IDENTITY_GOVERNANCE_HYGIENE_DB TO ROLE IDENTITY_GOVERNANCE_HYGIENE_RUNTIME;
@@ -237,9 +249,6 @@ GRANT SELECT ON ALL VIEWS IN SCHEMA IDENTITY_GOVERNANCE_HYGIENE_DB.CORE TO ROLE 
 GRANT SELECT, INSERT ON TABLE IDENTITY_GOVERNANCE_HYGIENE_DB.AUDIT.REMEDIATION_DECISIONS TO ROLE IDENTITY_GOVERNANCE_HYGIENE_RUNTIME;
 GRANT SELECT ON SEMANTIC VIEW IDENTITY_GOVERNANCE_HYGIENE_DB.CORE.IDENTITY_GOVERNANCE_SV TO ROLE IDENTITY_GOVERNANCE_HYGIENE_RUNTIME;
 GRANT USAGE ON AGENT IDENTITY_GOVERNANCE_HYGIENE_DB.CORE.IDENTITY_GOVERNANCE_AGENT TO ROLE IDENTITY_GOVERNANCE_HYGIENE_RUNTIME;
--- Live mode runs as the runtime role: give it to the user running setup, and keep it under SYSADMIN.
-GRANT ROLE IDENTITY_GOVERNANCE_HYGIENE_RUNTIME TO USER IDENTIFIER($INSTALLER);
-GRANT ROLE IDENTITY_GOVERNANCE_HYGIENE_RUNTIME TO ROLE SYSADMIN;
 
 -- -----------------------------------------------------------------------------
 -- Quick checks (expected values are in data/evidence-manifest.json)

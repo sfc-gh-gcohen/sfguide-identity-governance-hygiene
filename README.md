@@ -29,7 +29,7 @@ The findings aren't hand-placed. The generator plants hygiene gaps in the source
 **Live mode:**
 
 - A Snowflake account with Cortex AI available in your region, or [cross-region inference](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cross-region-inference) enabled. The agent uses `orchestration: auto`.
-- `ACCOUNTADMIN` to run `sql/setup.sql`. It creates a role, a warehouse, a database, and an API integration. The app then runs as the least-privilege role `IDENTITY_GOVERNANCE_HYGIENE_RUNTIME`.
+- A user with `ACCOUNTADMIN` and `SYSADMIN` to run `sql/setup.sql`. ACCOUNTADMIN creates the runtime role and the Git API integration; SYSADMIN creates and owns the warehouse, the database, and everything in them. The app then runs as the least-privilege role `IDENTITY_GOVERNANCE_HYGIENE_RUNTIME`.
 - Key-pair authentication for your Snowflake user (steps below). A programmatic access token also works.
 - Any edition: the example uses no Enterprise-only features (no masking, row access policies, or Access History). It hasn't been tested on Standard Edition yet.
 
@@ -68,7 +68,7 @@ The app never asks for credentials in the browser.
 
 | Object | Name | Notes |
 | --- | --- | --- |
-| Role | `IDENTITY_GOVERNANCE_HYGIENE_RUNTIME` | Least-privilege app role: reads `CORE`, inserts decisions, uses the agent. Granted to the user who runs setup and to `SYSADMIN` |
+| Role | `IDENTITY_GOVERNANCE_HYGIENE_RUNTIME` | Least-privilege app role: reads `CORE`, records decisions, uses the agent. Granted to the user who runs setup and to `SYSADMIN` |
 | Warehouse | `IDENTITY_GOVERNANCE_HYGIENE_WH` | XSMALL, `AUTO_SUSPEND = 60`, initially suspended |
 | Database | `IDENTITY_GOVERNANCE_HYGIENE_DB` (schemas `CORE`, `AUDIT`) | 8 tables loaded from the CSVs, `PACK_METADATA`, views `REMEDIATION_QUEUE`, `USE_CASE_SUMMARY`, `IDENTITY_SUMMARY`, `IDENTITY_ACCESS`, semantic view `IDENTITY_GOVERNANCE_SV`, agent `IDENTITY_GOVERNANCE_AGENT`, Git repository `IDENTITY_GOVERNANCE_HYGIENE_REPO`, stage `IDENTITY_DATA`, table `AUDIT.REMEDIATION_DECISIONS` |
 | Integration | `IDENTITY_GOVERNANCE_HYGIENE_GIT_API` | Read-only access to `https://github.com/sfc-gh-gcohen/`, no credentials |

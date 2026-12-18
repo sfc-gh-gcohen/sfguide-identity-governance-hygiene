@@ -48,7 +48,7 @@ One generator writes both the CSVs that `sql/setup.sql` loads and the bundle Sam
 
 - **Least privilege.** The runtime role can read `CORE`, use the semantic view, the agent, and the warehouse, and only `INSERT` into `AUDIT.REMEDIATION_DECISIONS`. It can't update or delete decisions. The connection runs `USE SECONDARY ROLES NONE`, so the user's other roles never widen access.
 - **Server-side credentials.** The browser never sees Snowflake credentials; it calls `/api/data`, which allows a fixed list of operations and validates every argument. Every Live query uses bind variables.
-- **Accountable decisions.** `DECIDED_BY` is `CURRENT_USER()` in Snowflake, not a value the browser sends. A decision is only accepted while the finding is still open, so two reviewers can't both decide it.
+- **Accountable decisions.** `DECIDED_BY` is `CURRENT_USER()` in Snowflake, not a value the browser sends. A decision is written with a conditional `MERGE` that inserts only while the finding has no decision, and the first recorded decision is the one that counts. If two reviewers submit at the same moment, the second gets a conflict error; its row stays in the audit table but doesn't change the finding.
 - **Fail-closed.** If a Live call fails, the screen shows what to fix; it never falls back to Sample data.
 - **Labelled AI.** Sample agent answers are recorded from the live agent and labelled Sample AI response. Live answers show the role and measured latency. The agent recommends; a person records every decision.
 

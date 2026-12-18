@@ -31,6 +31,27 @@ const agentAnswer = async (page) => {
 };
 const openProposal = async (page) => { await page.locator(".queue-table tbody tr").first().click(); await page.getByText("WHY THIS IS HERE").waitFor(); await page.waitForTimeout(500); };
 
+// Four realistic decisions, one of each kind, so the decision log (and its catalog card) shows a real trail.
+const DECISIONS = [
+  { row: 0, action: "Accept proposal", note: "Confirmed with the application owner; assigning them today." },
+  { row: 1, edit: "Assign to the Finance application owner", note: "Finance owns this entitlement, not the platform team." },
+  { row: 2, action: "Reject", note: "Access is covered by an approved exception until Q1." },
+  { row: 3, action: "Escalate", note: "Owner is on leave; escalating to the application owner." },
+];
+async function recordDecisions(page) {
+  for (const decision of DECISIONS) {
+    await page.locator(".queue-table tbody tr").nth(decision.row).click();
+    await page.getByText("WHY THIS IS HERE").waitFor();
+    if (decision.edit) await page.locator("#proposed-value").fill(decision.edit);
+    await page.locator("#decision-comment").fill(decision.note);
+    await page.getByRole("button", { name: decision.edit ? "Save edited decision" : decision.action }).click();
+    await page.getByText("Decision recorded").waitFor();
+    await page.getByRole("button", { name: "Close proposal" }).click();
+  }
+  await page.locator(".side-rail").getByRole("link", { name: "Decision log" }).click();
+  await page.locator(".decision-item").nth(DECISIONS.length - 1).waitFor();
+}
+
 // The walkthrough, in landing-page order (the story beats). `card` marks catalog cards, in order.
 const SHOTS = [
   { name: "01-overview", card: 1, path: "/", wait: "text=Where hygiene is asking for attention" },
@@ -38,14 +59,7 @@ const SHOTS = [
   { name: "03-proposal", card: 3, path: "/queue/", wait: ".queue-table tbody tr", act: openProposal },
   { name: "04-identity-360", card: 4, path: "/identity/", wait: "text=ACCESS INVENTORY" },
   { name: "05-identity-agent", card: 5, path: "/identity/", wait: "text=ACCESS INVENTORY", act: agentAnswer },
-  { name: "06-decision-log", card: 6, path: "/queue/", wait: ".queue-table tbody tr", act: async (page) => {
-    await openProposal(page);
-    await page.getByRole("button", { name: "Accept proposal" }).click();
-    await page.getByText("Decision recorded").waitFor();
-    await page.getByRole("button", { name: "Close proposal" }).click();
-    await page.locator(".side-rail").getByRole("link", { name: "Decision log" }).click();
-    await page.locator(".decision-item").first().waitFor();
-  } },
+  { name: "06-decision-log", card: 6, path: "/queue/", wait: ".queue-table tbody tr", act: recordDecisions },
 ];
 // Phone-width shots for the landing page (390 px wide).
 const PHONE = [

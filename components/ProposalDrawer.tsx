@@ -4,6 +4,7 @@
 import { ArrowUpRight, Check, ChevronRight, X } from 'lucide-react';
 import { useState } from 'react';
 import { data } from '@/lib/client';
+import { Overlay } from './Overlay';
 import type { DecisionType, RemediationItem } from '@/lib/types';
 import { ErrorBanner, formatDate, initials } from './ui';
 
@@ -31,10 +32,9 @@ export function ProposalDrawer({ item, onClose, onDecided, onOpenIdentity }: { i
 
   const open = current.status === 'OPEN';
   return (
-    <div className="drawer-layer" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <aside className="proposal-drawer" aria-label="Proposal detail">
+    <Overlay layerClass="drawer-layer" panelClass="proposal-drawer" labelledBy="proposal-title" onClose={onClose}>
         <div className="drawer-header">
-          <div><span className="eyebrow">PROPOSAL {current.proposal_id}</span><h2>{current.object_name}</h2></div>
+          <div><span className="eyebrow">PROPOSAL {current.proposal_id}</span><h2 id="proposal-title">{current.object_name}</h2></div>
           <button className="icon-button" onClick={onClose} aria-label="Close proposal"><X size={18} /></button>
         </div>
         <div className="drawer-scroll">
@@ -78,7 +78,6 @@ export function ProposalDrawer({ item, onClose, onDecided, onOpenIdentity }: { i
             {open ? <><Check size={16} /> {edited ? 'Save edited decision' : 'Accept proposal'}</> : 'Decision recorded'}
           </button>
         </div>
-      </aside>
-    </div>
+    </Overlay>
   );
 }

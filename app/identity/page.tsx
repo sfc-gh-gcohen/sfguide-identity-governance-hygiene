@@ -22,7 +22,7 @@ function Chooser({ onOpen }: { onOpen: (id: string) => void }) {
       <PageIntro eyebrow="IDENTITY 360" title="Identity, with context." description="Start with a featured identity, then switch to another person only when you need to."
         action={featured && !search ? <button className="primary-button" onClick={() => onOpen(featured.identity_id)}>Open featured identity <ArrowUpRight size={16} /></button> : undefined} />
       <div className="identity-featured-note"><Fingerprint size={17} /><span><strong>Featured identity</strong><small>Preloaded from the identity with the most accountable hygiene work.</small></span></div>
-      <label className="identity-search search-field"><Search size={17} /><input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Change identity by name or email" aria-label="Change identity" /></label>
+      <label className="identity-search search-field"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Change identity by name or email" aria-label="Change identity" /></label>
       <div className="identity-results">
         {matches.slice(0, 8).map((item) => (
           <button key={item.identity_id} onClick={() => onOpen(item.identity_id)}>
