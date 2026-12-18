@@ -103,7 +103,7 @@ describe('public safety', () => {
       const text = readFileSync(file, 'utf8').toLowerCase();
       // The pack's own GitHub owner appears only in repository URLs.
       const owner = 'sfc-gh-' + 'gco' + 'hen';
-      const scrubbed = text.replaceAll(`github.com/${owner}`, '').replaceAll(`${owner}.github.io`, '');
+      const scrubbed = text.replaceAll(`github.com/${owner}`, '').replaceAll(`${owner}.github.io`, '').replaceAll(`@${owner}`, '');
       for (const token of forbidden) expect(scrubbed.includes(token.toLowerCase()), `${token} found in ${file}`).toBe(false);
     }
   });

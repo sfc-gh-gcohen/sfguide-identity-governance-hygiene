@@ -1,7 +1,7 @@
 'use client';
 
 // App shell: top bar with the Sample/Live switch, the review rail, and the page canvas.
-// Below 950 px the rail is hidden and the top navigation carries every screen.
+// Below 950 px the rail is hidden and a bottom tab bar carries every screen.
 import { CircleHelp, FileCheck2, Fingerprint, LayoutDashboard, ListChecks, Moon, ShieldCheck, Sun, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -81,6 +81,16 @@ function TopNav() {
   );
 }
 
+// Below 950 px the top navigation and rail are hidden, so every screen is reachable from a bottom tab bar.
+function TabBar() {
+  const path = norm(usePathname());
+  return (
+    <nav className="tab-bar" aria-label="Screens">
+      {NAV.map(({ href, label, icon: Icon }) => <Link key={href} href={href} className={path === href ? 'tab-link active' : 'tab-link'} aria-current={path === href ? 'page' : undefined}><Icon size={18} /><span>{label}</span></Link>)}
+    </nav>
+  );
+}
+
 export default function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="app-shell">
@@ -100,6 +110,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         <Suspense fallback={<aside className="side-rail" />}><Rail /></Suspense>
         <main className="main-content">{children}</main>
       </div>
+      <TabBar />
     </div>
   );
 }

@@ -35,6 +35,7 @@ The findings aren't hand-placed. The generator plants hygiene gaps in the source
 - A Snowflake account with Cortex AI available in your region, or [cross-region inference](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cross-region-inference) enabled. The agent uses `orchestration: auto`.
 - `ACCOUNTADMIN` to run `sql/setup.sql`. It creates a role, a warehouse, a database, and an API integration. The app then runs as the least-privilege role `IDENTITY_GOVERNANCE_HYGIENE_RUNTIME`.
 - Key-pair authentication for your Snowflake user (steps below). A programmatic access token also works.
+- Any edition: the example uses no Enterprise-only features (no masking, row access policies, or Access History). It hasn't been tested on Standard Edition yet.
 
 Tested in December 2026 on AWS US East (N. Virginia) with Node.js 22 and `snowflake-sdk` 3.4.
 
@@ -51,7 +52,7 @@ Open <http://localhost:3000>. The header switch shows **Sample**: the bundled sy
 
 ## Live mode: deploy to your account
 
-1. **Run setup.** Open `sql/setup.sql` in a Snowsight SQL worksheet and **Run All** as ACCOUNTADMIN. It loads the synthetic CSVs from this public repository through a Git repository clone. Nothing needs editing. Re-running it resets the demo, including recorded decisions.
+1. **Run setup.** Open `sql/setup.sql` in a Snowsight SQL worksheet and **Run All** as ACCOUNTADMIN. It loads the synthetic CSVs from this public repository through a Git repository clone. Nothing needs editing. Re-running it resets the example, including recorded decisions.
 2. **Create a key pair** and register it on your user:
    ```bash
    mkdir -p ~/.snowflake/keys
@@ -84,7 +85,7 @@ Measured in our test account (XSMALL warehouse, December 2026):
 
 | Step | Time | Compute |
 | --- | --- | --- |
-| `sql/setup.sql` | About 45 seconds from a clean account | Included below |
+| `sql/setup.sql` | About 40 seconds from a clean account (38 to 45 seconds measured) | Included below |
 | Setup plus a full live walkthrough of every screen | – | **0.118 warehouse credits** on `IDENTITY_GOVERNANCE_HYGIENE_WH` (`WAREHOUSE_METERING_HISTORY`) |
 | Identity Agent questions | 15 to 24 seconds each in the December run (up to 31 seconds seen earlier) | About **0.09 AI credits per question** (0.364 for 4 questions, from `CORTEX_AGENT_USAGE_HISTORY`) |
 
