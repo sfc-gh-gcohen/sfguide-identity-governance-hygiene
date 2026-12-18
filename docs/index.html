@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Identity Governance Hygiene</title>
+    <style>
+      :root { color-scheme: dark; font-family: ui-sans-serif, system-ui, sans-serif; background: #0d1214; color: #e8f0ed; }
+      body { margin: 0; background: radial-gradient(circle at 75% -10%, rgba(116,225,208,.13), transparent 35%), #0d1214; }
+      main { max-width: 1120px; margin: 0 auto; padding: 72px 28px 100px; }
+      .eyebrow { color: #74e1d0; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .14em; }
+      h1 { max-width: 700px; margin: 16px 0; font-size: clamp(44px, 8vw, 88px); line-height: .93; letter-spacing: -.07em; }
+      .lede { max-width: 650px; color: #9bb0ac; font-size: 18px; line-height: 1.6; }
+      .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 30px 0 65px; }
+      a { color: #0d1214; background: #74e1d0; text-decoration: none; padding: 12px 16px; border-radius: 7px; font-weight: 700; font-size: 13px; }
+      a.secondary { color: #e8f0ed; border: 1px solid rgba(194,220,214,.2); background: #192326; }
+      .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+      figure { margin: 0; border: 1px solid rgba(194,220,214,.15); background: #131b1e; border-radius: 12px; overflow: hidden; }
+      figure .mock { aspect-ratio: 16/10; display: grid; place-items: center; color: #74e1d0; background: linear-gradient(140deg,#18282a,#0f181a); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+      figcaption { padding: 15px; color: #aabbb7; font-size: 12px; line-height: 1.5; }
+      .disclaimer { margin-top: 45px; border-top: 1px solid rgba(194,220,214,.15); padding-top: 20px; color: #7f9390; font-size: 12px; line-height: 1.6; }
+      @media (max-width: 700px) { main { padding: 44px 18px 70px; } .grid { grid-template-columns: 1fr; } .lede { font-size: 15px; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="eyebrow">SNOW PACK · IDENTITY GOVERNANCE</span>
+      <h1>Make identity hygiene accountable.</h1>
+      <p class="lede">Bring access, authentication, and ownership signals into one review surface. Inspect the evidence behind each proposal, then leave a decision trail that can be reconciled.</p>
+      <div class="actions"><a href="try/">Try the sample</a><a class="secondary" href="https://github.com/YOUR-OWNER/sfguide-identity-governance-hygiene">View the repository</a></div>
+      <section class="grid" aria-label="Example screens">
+        <figure><div class="mock">CONTROL ROOM · OVERVIEW</div><figcaption>Overview: open remediation, critical work, and the use-case signal mix from deterministic synthetic data.</figcaption></figure>
+        <figure><div class="mock">REMEDIATION QUEUE · EVIDENCE</div><figcaption>Queue: ownerless access, stale leaver access, weak authentication, excessive access, and poor descriptions.</figcaption></figure>
+        <figure><div class="mock">PROPOSAL · HUMAN DECISION</div><figcaption>Proposal review: current and proposed values, evidence, confidence, accountability, and decision actions.</figcaption></figure>
+      </section>
+      <p class="disclaimer">Synthetic data only. This is an illustrative example, not an official Snowflake product and not supported by Snowflake Support. Review and test before production use.</p>
+    </main>
+  </body>
+</html>
