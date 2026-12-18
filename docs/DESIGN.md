@@ -12,3 +12,9 @@
 ## Trust cues
 
 The header always shows Sample or Live. Sample mode labels the fixed synthetic date and the UI displays the generated evidence and confidence for each proposal. Live mode does not silently fall back to Sample when a Snowflake request fails.
+
+## Accessibility floor
+
+- Text is at least 11px everywhere in the app. Muted and faint greys are chosen to reach WCAG AA (4.5:1) on every surface in both themes: dark `--faint` #7d8e8c; light `--muted` #5a6e6c and `--faint` #5f6d6b.
+- Unavailable controls (Live in the hosted example) keep full-contrast text with a dashed outline rather than reduced opacity.
+- Checked with the Impeccable detector (`npx impeccable detect <url>`). Kept on purpose: section eyebrow labels, the active-link stripe in the rail, and 11px metadata text (the detector prefers 12px).
