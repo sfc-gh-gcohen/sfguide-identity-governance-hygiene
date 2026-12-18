@@ -1,103 +1,112 @@
-# Snow Pack Build Guide
+# Identity Governance Hygiene: build guide
+
+How the pack is made, how its numbers are defined, and how to adapt it to your own identity data with Cortex Code (CoCo). For prerequisites, commands, the objects created, cost, and limitations, see the [README](README.md).
 
 ## Outcome and users
 
-Identity governance analysts review access and authentication hygiene, then route accountable remediation decisions. The app helps them answer which issues need attention, why the issue was raised, who owns the next step, and what decision was recorded.
+Identity hygiene gaps (leavers who keep access, admin rights outside manager roles, password-only sign-ins, entitlements with no owner or description) usually surface in an audit. The pack turns each gap into a finding with evidence, a proposed fix, an accountable owner, and an SLA, and records the human decision.
+
+| User | Uses | Decision they make |
+| --- | --- | --- |
+| Access reviewer | Remediation queue, proposal drawer | Accept, edit, reject, or escalate each finding |
+| Identity owner or manager | Identity 360, Identity Agent | What to fix first for one person, and why |
+| Governance lead | Overview, Decision log | Where hygiene needs attention; evidence that decisions were made |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  G[scripts/generate-data.mjs\nseed + as_of_date] --> CSV[data/csv/*.csv.gz]
+  G[scripts/generate-data.mjs<br>seed + as-of date] --> CSV[data/csv/*.csv.gz]
   G --> B[lib/mock/identity.json]
-  CSV -- Git repository + COPY INTO --> S[Snowflake CORE tables and views]
-  S --> SV[Semantic view\nIDENTITY_GOVERNANCE_SV]
-  SV --> AG[Cortex Agent\nIDENTITY_GOVERNANCE_AGENT]
+  CSV -- Git repository + COPY INTO --> S[CORE tables and views]
+  S --> SV[Semantic view<br>IDENTITY_GOVERNANCE_SV]
+  SV --> AG[Cortex Agent<br>IDENTITY_GOVERNANCE_AGENT]
   AG -. npm run export-sample .-> REC[lib/sample/agent-answers.json]
-  B --> M[lib/mock-data.ts]
+  B --> M[lib/mock-data.ts<br>Sample]
   REC --> M
-  S --> L[lib/live-data.ts\nsnowflake-sdk, runtime role]
+  S --> L[lib/live-data.ts<br>Live, runtime role]
   AG --> L
-  M --> API[/api/data/]
+  M --> API[app/api/data]
   L --> API
   API --> UI[Next.js screens]
   M -. hosted example, no server .-> UI
-  UI --> D[Decision]
-  D --> A[Session memory or AUDIT.REMEDIATION_DECISIONS]
+  UI --> D[AUDIT.REMEDIATION_DECISIONS<br>Live decisions]
 ```
 
-The app is a Next.js 16 App Router project with one data interface (`lib/identity-data.ts`) and two implementations:
+One generator writes both the CSVs that `sql/setup.sql` loads and the bundle Sample mode reads, so both modes show the same records. Screens call one interface (`lib/identity-data.ts`); the server picks Sample or Live per request, and the hosted example calls the Sample source in the browser.
 
-- **Sample** (`lib/mock-data.ts`) computes every screen from the generated bundle, with simulated round-trip times (250 to 550 ms for data, 4.5 to 7.5 s for the agent; `lib/sample-timing.ts`). Locally it runs behind `/api/data`; the hosted GitHub Pages example (`npm run build:example`) has no server and calls it in the browser.
-- **Live** (`lib/live-data.ts`) queries Snowflake server-side with `snowflake-sdk` as `IDENTITY_GOVERNANCE_HYGIENE_RUNTIME` (key pair, or a programmatic access token), with bind variables only. It is fail-closed: an error is shown, never Sample data.
+| Snowflake capability | Where it is used |
+| --- | --- |
+| Git repository, `COPY FILES`, `COPY INTO` | `sql/setup.sql` loads the synthetic CSVs from this public repository |
+| Views | `REMEDIATION_QUEUE` (findings plus latest decision), `USE_CASE_SUMMARY`, `IDENTITY_SUMMARY`, `IDENTITY_ACCESS`: every screen in Live mode |
+| Semantic view | `IDENTITY_GOVERNANCE_SV` over people, access, sign-in methods, and findings, for Cortex Analyst |
+| Cortex Agents and Cortex Analyst | `IDENTITY_GOVERNANCE_AGENT` with one Cortex Analyst tool, called with `SNOWFLAKE.CORTEX.DATA_AGENT_RUN` from the Identity Agent panel |
+| Role-based access control | `IDENTITY_GOVERNANCE_HYGIENE_RUNTIME`: the only role the app uses |
+| Key-pair authentication or a programmatic access token | `lib/snowflake.ts`, server side only |
 
-Sample and Live read the same generated records: the generator writes both the CSVs that `sql/setup.sql` loads and the Sample bundle, so both modes show the same numbers. Sample Identity Agent answers are recorded from the live agent on this data.
+**How governance is enforced**
 
-Capabilities used:
+- **Least privilege.** The runtime role can read `CORE`, use the semantic view, the agent, and the warehouse, and only `INSERT` into `AUDIT.REMEDIATION_DECISIONS`. It can't update or delete decisions. The connection runs `USE SECONDARY ROLES NONE`, so the user's other roles never widen access.
+- **Server-side credentials.** The browser never sees Snowflake credentials; it calls `/api/data`, which allows a fixed list of operations and validates every argument. Every Live query uses bind variables.
+- **Accountable decisions.** `DECIDED_BY` is `CURRENT_USER()` in Snowflake, not a value the browser sends. A decision is only accepted while the finding is still open, so two reviewers can't both decide it.
+- **Fail-closed.** If a Live call fails, the screen shows what to fix; it never falls back to Sample data.
+- **Labelled AI.** Sample agent answers are recorded from the live agent and labelled Sample AI response. Live answers show the role and measured latency. The agent recommends; a person records every decision.
 
-- Snowflake SQL tables and views for the governed source and remediation state.
-- A semantic view and Cortex Analyst, used by a Cortex Agent called with `SNOWFLAKE.CORTEX.DATA_AGENT_RUN`.
-- Least-privilege runtime role; server-side access so the browser never receives Snowflake credentials.
-- Deterministic synthetic data with detection rules and an evidence manifest.
+**Detection method.** The generator plants hygiene gaps at fixed rates, then runs five rules over every row (see [data/README.md](data/README.md)). A finding is raised for every match, not hand-placed, and its severity and SLA come from its type.
 
-## KPI definitions
+## KPIs
 
-Values below come from `data/evidence-manifest.json` for seed `20261210` and `as_of_date` `2026-12-01`.
+Values are for seed `20261210` and as-of date `2026-12-01` (`data/evidence-manifest.json`), with no decisions recorded.
 
-| KPI | Definition | Formula | Source | Screen | Synthetic value |
+| KPI | Definition | Formula | Source | Screen | On the synthetic data |
 | --- | --- | --- | --- | --- | --- |
-| Identities in scope | Generated identities represented in the governance dataset | `COUNT(identities)` | `CORE.IDENTITIES` | Overview | 240 |
-| Access assignments | Identity-to-entitlement assignments in the access inventory | `COUNT(assignments)` | `CORE.ASSIGNMENTS` | Overview, Identity 360 | 665 |
-| Open findings | Proposals without a decision | `COUNT_IF(status = 'OPEN')` | `CORE.REMEDIATION_QUEUE` | Overview, Queue | 107 |
-| Critical findings | Proposals with critical severity | `COUNT_IF(severity = 'CRITICAL')` | `CORE.REMEDIATION_QUEUE` | Overview, Queue | 30 |
-| Finding rate | Findings divided by identities in scope | `findings / identities` | `CORE.USE_CASE_SUMMARY` | Overview | 1.7% (poor descriptions) to 19.2% (weak authentication) |
-| Due versus overdue | Proposal SLA due date compared with fixed `as_of_date` | `sla_due_on >= as_of_date` | `CORE.REMEDIATION_PROPOSALS` | Queue | 71 due, 36 overdue |
+| Identities in scope | People in the governance dataset | `COUNT(*)` | `CORE.IDENTITIES` | Overview | 240 |
+| Access assignments | Identity-to-entitlement assignments | `COUNT(*)` | `CORE.ASSIGNMENTS` | Overview | 665 |
+| Open remediation | Findings with no decision yet | `COUNT_IF(effective_status = 'OPEN')` | `CORE.REMEDIATION_QUEUE` | Overview, rail | 107 |
+| Critical signals | Findings with critical severity | `COUNT_IF(severity = 'CRITICAL')` | `CORE.REMEDIATION_QUEUE` | Overview | 30 (all stale leaver access, and excessive access on high-criticality applications) |
+| Findings by type | Findings per finding type | `COUNT(*)` grouped by `use_case` | `CORE.USE_CASE_SUMMARY` | Overview | Weak authentication 46, excessive access 29, ownerless access 15, stale leaver access 13, poor descriptions 4 |
+| Finding rate | Findings of a type per identity in scope | `COUNT(*) / COUNT(identities)` | `CORE.USE_CASE_SUMMARY` (`finding_rate`) | Not on a screen; a view column for your own reporting | 1.7% (poor descriptions) to 19.2% (weak authentication) |
+| Accepted | Findings whose latest decision is accept or edit | `COUNT_IF(effective_status IN ('ACCEPT', 'EDIT'))` | `CORE.USE_CASE_SUMMARY` (`accepted_count`) | Not on a screen; decided findings leave Open remediation | 0 until a reviewer decides |
+| Due versus overdue | SLA due date compared with the as-of date | `sla_due_on >= as_of_date` gives `DUE` | `CORE.REMEDIATION_PROPOSALS` (`sla_state`) | Queue, proposal drawer | 71 due, 36 overdue |
+| Featured identity | The person with the most findings, shown first in Identity 360 | `ORDER BY finding_count DESC, display_name` | `CORE.IDENTITY_SUMMARY` | Identity 360 | Riley Blake, 7 findings (next highest: 3) |
 
-The numbers are illustrative and tied to the published synthetic dataset. They are not performance benchmarks or policy recommendations.
+The numbers are illustrative and apply only to this synthetic data set. They aren't benchmarks or policy recommendations.
 
-## Build it with Cortex Code
+## Build it with CoCo
 
-1. **Understand the pack**
-   - Prompt: `Explain the identity-governance DTO contract and show how Sample and Live providers are kept equivalent without changing any Snowflake objects.`
-   - Done when: you can name the four screens, the proposal lifecycle, and the source of each headline KPI.
-2. **Deploy the synthetic core**
-   - Prompt: `Review sql/setup.sql for object creation, grants, and verification queries. Do not execute it. Identify every object it creates and map each one to sql/cleanup.sql.`
-   - Done when: setup and cleanup have been reviewed together and the runtime role grants are understood.
-3. **Map your data**
-   - Prompt: `Map my identity, application, entitlement, access, and authentication tables to the pack DTOs without changing objects. Return a proposed mapping and validation queries.`
-   - Done when: every KPI and remediation rule has a source column and a reconciliation check.
-4. **Adapt the workflow**
-   - Prompt: `Add one generic identity-governance finding type to the generator, Sample fixtures, API contract, SQL views, and React queue. Propose tests before editing.`
-   - Done when: the new story is deterministic, public-safe, visible in both modes, and tested end to end.
-5. **Harden for production**
-   - Prompt: `Review this pack for production readiness: least privilege, caller identity, decision idempotency, retention, observability, scale, and failure recovery. Return gaps and a staged upgrade plan without changing objects.`
-   - Done when: production controls are explicit and Sample limitations are not presented as Live guarantees.
+| Phase | Prompt | Done when |
+| --- | --- | --- |
+| 1. Understand the pack | `Explain how lib/identity-data.ts, lib/mock-data.ts, and lib/live-data.ts keep Sample and Live equivalent, and where each Overview number comes from. Don't change anything.` | You can name the four screens, the decision lifecycle, and the source object of each KPI above. |
+| 2. Deploy as-is | `Walk me through the README's Live mode steps for my account, then check that the table counts match data/evidence-manifest.json.` | Live mode shows 240 identities and 107 open findings, and `sql/cleanup.sql` is understood. |
+| 3. Map your data | `Map my identity, application, entitlement, assignment, and sign-in tables to the columns in BUILD-GUIDE.md's Map your data table. Propose views with the same columns and reconciliation queries. Don't change objects.` | Every column in the worksheet has a source and a check. |
+| 4. Adapt the rules and screens | `Add a new finding type (for example dormant accounts unused for 90 days) across generate-data.mjs, the setup.sql views, the semantic view, Sample and Live data, and the queue tabs. Propose tests first.` | The new type is deterministic, visible in both modes, and covered by `npm test`. |
+| 5. Tighten governance | `Review the runtime role's grants and the /api/data validation for my environment: who can decide which findings, retention for decisions, and how reviewers sign in. Propose changes without applying them.` | Grants, reviewer identity, and retention are decided and written down. |
+| 6. Validate | `Reconcile the Overview numbers against queries I already trust, and test the guardrails listed in BUILD-GUIDE.md's Validate section.` | Differences are explained and every guardrail is tested. |
 
 ## Map your data
 
-| Pack entity | Meaning | Your source | Notes |
+Only the columns the rules, KPIs, and screens depend on.
+
+| Pack table.column | What it means | Your source | Notes |
 | --- | --- | --- | --- |
-| `identities` | Workforce or non-human identities in governance scope |  | Keep lifecycle state and accountable manager/owner. |
-| `applications` | Governed applications |  | Include criticality and accountable owner. |
-| `accounts` | Account records tied to identities |  | Keep status and source-system identifier. |
-| `entitlements` | Application permissions |  | Include description, risk level, and owner. |
-| `directory_groups` | Group-based access containers |  | Optional if your source is direct-assignment only. |
-| `assignments` | Identity access to an entitlement |  | Keep assignment source, assigned date, and last-used date. |
-| `authentication_methods` | Identity authentication posture |  | Map phishing-resistant status explicitly. |
-| `remediation_proposals` | Explainable proposed hygiene work |  | Preserve evidence and current/proposed values. |
-| `remediation_decisions` | Human decision audit trail |  | Actor and timestamp must come from the backend/session. |
+| `IDENTITIES.lifecycle_state`, `left_on` | Active or left, and when | | Drives stale leaver access |
+| `IDENTITIES.title`, `manager_name` | Job title and line manager | | Manager and Director titles may hold admin access; the manager owns most findings |
+| `ENTITLEMENTS.entitlement_name`, `access_level`, `permission_code` | Business label and View / Manage / Administer level | | Labels like *Finance: Administer access* are what reviewers see |
+| `ENTITLEMENTS.owner_name` | Accountable owner of the entitlement | | Empty string means ownerless access |
+| `ENTITLEMENTS.description` | Business purpose in the catalog | | Empty string on an assigned entitlement means poor description |
+| `APPLICATIONS.criticality`, `owner_name` | Application risk and owner | | High criticality raises excessive access to critical severity |
+| `ASSIGNMENTS.identity_id`, `entitlement_id`, `source`, `last_used_on` | Who holds what, directly or through a group | | The access inventory behind Identity 360 |
+| `AUTHENTICATION_METHODS.method`, `phishing_resistant` | Enrolled sign-in methods | | No phishing-resistant method on an active identity means weak authentication |
+| `REMEDIATION_PROPOSALS.*` | Findings with evidence, owner, severity, and SLA | | Produced by your detection job in production, not loaded |
+| `AUDIT.REMEDIATION_DECISIONS.*` | Human decisions | | Written by the app; keep `decided_by` from the Snowflake session |
 
-## Validation
+## Validate
 
-Before relying on the pack:
+- Run `npm test`: the generator, Sample numbers, SQL lifecycle, live response parsing, API validation, and a public-safety scan.
+- Reconcile identities, assignments, and findings per type with queries over your sources, and check that every finding has supporting rows, not just a label.
+- Compare Sample and Live on the same data: Overview numbers, the queue for each type, and one person in Identity 360.
+- Test the guardrails: the runtime role can't update or delete decisions; a second decision on the same finding is rejected; a failed Live call shows an error, not Sample data; the browser never receives credentials.
+- Ask the Identity Agent questions you already know the answer to, and check its SQL.
+- Run `sql/cleanup.sql` and confirm its `SHOW` checks return no rows.
 
-- Reconcile entity counts and proposal counts against source queries.
-- Confirm each planted story has supporting rows, not just a label.
-- Run `npm test`, then compare Sample and Live visible values and decision transitions from clean state.
-- Verify the runtime role can read governed views and write only approved decision paths.
-- Exercise stale proposal and failed-write behavior without losing the reviewer input.
-- Run cleanup and confirm no pack-created database, warehouse, role, schema, table, view, stage, or task remains.
-
-## POC-to-production upgrade path
-
-Replace the generated source files with approved identity, HR, directory, and application feeds while preserving the DTO contract. Keep source ingestion and transformation in Snowflake, retain deterministic test fixtures for regression, move writes behind a controlled procedure or workflow with idempotency and authorization, add retention and observability for decisions, validate expected concurrency and scale, and only then enable optional Cortex Search, semantic views, agents, or ontology integrations after their account-level prerequisites and teardown paths are proven.
+Toward production: replace the generator with a scheduled detection job over approved identity, HR, directory, and application feeds; keep the same view columns so the app keeps working; and move decision writes behind a reviewed workflow with retention and monitoring.

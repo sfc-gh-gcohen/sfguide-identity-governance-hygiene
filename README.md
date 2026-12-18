@@ -6,15 +6,11 @@ A Snowflake example on synthetic data for a fictional company, Northstar Service
 
 ![Identity Governance Hygiene control room: open remediation, critical signals, and the signal mix across five finding types](docs/images/01-overview.png)
 
-Identity teams usually learn about hygiene gaps from audits or incidents. The evidence is spread across directories, applications, and sign-in logs, and findings land in spreadsheets with no owner or deadline. This example puts identities, access, and sign-in methods in one governed place, detects five kinds of gaps with plain rules, and gives three people what they need:
-
-- **Access reviewers** work a queue of findings, each with evidence, a proposed fix, an accountable owner, and an SLA. They accept, edit, reject, or escalate, and every decision is recorded.
-- **Identity owners** open **Identity 360** for a person's access, sign-in methods, and findings, and ask the **Identity Agent** about that person in plain English.
-- **Governance leads** see where hygiene needs attention and keep an audit trail of human decisions.
+For the full scenario, the people it's for, and a captioned walkthrough of every screen, see the [guide](https://sfc-gh-gcohen.github.io/sfguide-identity-governance-hygiene/).
 
 > **Synthetic data, illustrative logic.** Northstar Services and every person, application, and entitlement are fictional (`example.test` addresses). The rules and SLAs are examples, not a policy, benchmark, or compliance advice, and this isn't a production system.
 
-## What's in the app
+## What's inside
 
 | Screen | What it shows | Snowflake capability (live mode) |
 | --- | --- | --- |
@@ -107,6 +103,8 @@ Open this repository in [Cortex Code](https://docs.snowflake.com/en/user-guide/c
 - `Replace the generated source with my identity and entitlement tables. Propose the least-privilege grants and reconciliation tests before editing.`
 - `Add a new identity hygiene finding type across the generator, setup.sql views, the semantic view, Sample and Live data, and the queue. Propose tests first.`
 
+For the full walkthrough, see [BUILD-GUIDE.md](BUILD-GUIDE.md).
+
 ## How it works
 
 - **One generator, two modes.** `scripts/generate-data.mjs` writes the CSVs that `sql/setup.sql` loads and the bundle Sample mode reads, from one seed. `npm test` checks that both agree with `data/evidence-manifest.json`.
@@ -114,7 +112,7 @@ Open this repository in [Cortex Code](https://docs.snowflake.com/en/user-guide/c
 - **Agent over a semantic view.** `IDENTITY_GOVERNANCE_AGENT` answers through Cortex Analyst on `IDENTITY_GOVERNANCE_SV`, called server-side with `SNOWFLAKE.CORTEX.DATA_AGENT_RUN`.
 - **Split data layer.** Screens read through `lib/identity-data.ts`: bundled JSON in Sample mode, `lib/live-data.ts` with bind variables in Live mode.
 
-For the architecture, KPI definitions, and how to map your own data, see [BUILD-GUIDE.md](BUILD-GUIDE.md).
+For the architecture, how governance is enforced, KPI definitions, and how to map your own data, see [BUILD-GUIDE.md](BUILD-GUIDE.md).
 
 ## Project layout
 
